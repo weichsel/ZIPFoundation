@@ -74,7 +74,7 @@ extension Data {
             if !skipCRC32 {
                 checksum = data.crc32(checksum: checksum)
             }
-            bytesRead += Int64(chunkSize)
+            bytesRead += Int64(data.count)
         }
         return checksum
     }

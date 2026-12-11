@@ -120,6 +120,26 @@ extension ZIPFoundationTests {
                             throws: Data.DataError.unwritableFile)
     }
 
+    func testConsumePartThrowsWhenProviderIsExhaustedEarly() {
+        // A provider that only yields `availableSize` bytes, then signals EOF with empty data.
+        let requestedSize: Int64 = 8
+        let availableSize = 3
+        let provider: Provider = { position, size in
+            let lowerBound = Int(position)
+            let upperBound = Swift.min(availableSize, lowerBound + size)
+            guard lowerBound < upperBound else { return Data() }
+            return Data(count: upperBound - lowerBound)
+        }
+        var consumedBytes = 0
+        // `consumePart` must not treat a short final read as a full chunk. It should keep
+        // requesting the remaining bytes and throw once the provider runs dry before `size`.
+        XCTAssertSwiftError(try Data.consumePart(of: requestedSize, chunkSize: Int(requestedSize),
+                                                 provider: provider,
+                                                 consumer: { consumedBytes += $0.count }),
+                            throws: Data.DataError.unreadableFile)
+        XCTAssertEqual(consumedBytes, availableSize)
+    }
+
     /// Consumers can keep the data they receive. A chunk must not change when the next chunk is processed.
     func testConsumersCanKeepProcessedData() throws {
         let bufferSize = 1024
