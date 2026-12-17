@@ -45,13 +45,13 @@ extension Date {
     }
 
     init(dateTime: (UInt16, UInt16)) {
-        var msdosDateTime = Int(dateTime.0)
+        var msdosDateTime = UInt32(dateTime.0)
         msdosDateTime <<= 16
-        msdosDateTime |= Int(dateTime.1)
+        msdosDateTime |= UInt32(dateTime.1)
         var unixTime = tm()
         unixTime.tm_sec = Int32((msdosDateTime&31)*2)
         unixTime.tm_min = Int32((msdosDateTime>>5)&63)
-        unixTime.tm_hour = Int32((Int(dateTime.1)>>11)&31)
+        unixTime.tm_hour = Int32((UInt32(dateTime.1)>>11)&31)
         unixTime.tm_mday = Int32((msdosDateTime>>16)&31)
         unixTime.tm_mon = Int32((msdosDateTime>>21)&15)
         unixTime.tm_mon -= 1 // UNIX time struct month entries are zero based.

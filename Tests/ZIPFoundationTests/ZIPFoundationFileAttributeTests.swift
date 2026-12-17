@@ -158,6 +158,11 @@ extension ZIPFoundationTests {
         XCTAssert(invalidEarlyMSDOSDate == 33)
         let invalidLateMSDOSDate = Date(timeIntervalSince1970: 4102444800).fileModificationDate
         XCTAssert(invalidLateMSDOSDate == 60961)
+        // Round-trip years >= 2044 (where bit 15 of the MS-DOS date word is set)
+        let date2047 = Date(dateTime: (0x86ff, 0x0000)) // 2047-07-31 00:00:00 UTC
+        XCTAssertEqual(date2047.fileModificationDate, 0x86ff)
+        let date2099 = Date(dateTime: (invalidLateMSDOSDate, 0x0000)) // 2099-12-31 00:00:00 UTC
+        XCTAssertEqual(date2099.fileModificationDate, invalidLateMSDOSDate)
     }
 
     func testFileSizeHelperMethods() {
