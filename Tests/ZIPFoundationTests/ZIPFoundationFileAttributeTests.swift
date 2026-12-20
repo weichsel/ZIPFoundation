@@ -157,7 +157,52 @@ extension ZIPFoundationTests {
         let invalidEarlyMSDOSDate = Date(timeIntervalSince1970: 0).fileModificationDate
         XCTAssert(invalidEarlyMSDOSDate == 33)
         let invalidLateMSDOSDate = Date(timeIntervalSince1970: 4102444800).fileModificationDate
-        XCTAssert(invalidLateMSDOSDate == 60961)
+        XCTAssert(invalidLateMSDOSDate == 61343)
+    }
+
+    func testFileModificationDateOutsideMSDOSRangeIsClamped() {
+        // 1980-01-01 00:00:00 and 2099-12-31 23:59:58 (UTC) are the first and last representable timestamps.
+        let first = (date: UInt16(33), time: UInt16(0))
+        let last = (date: UInt16(61343), time: UInt16(49021))
+        let testCases: [(timestamp: TimeInterval, date: UInt16, time: UInt16)] = [
+            (-1, first.date, first.time), // 1969-12-31 23:59:59
+            (140_000_000, first.date, first.time), // 1974-06-09 08:53:20
+            (315_532_799, first.date, first.time), // 1979-12-31 23:59:59
+            (315_532_800, first.date, first.time), // 1980-01-01 00:00:00
+            (4_102_444_798, last.date, last.time), // 2099-12-31 23:59:58
+            (4_102_444_800, last.date, last.time), // 2100-01-01 00:00:00
+            (4_107_587_696, last.date, last.time) // 2100-03-01 12:34:56
+        ]
+        for testCase in testCases {
+            let date = Date(timeIntervalSince1970: testCase.timestamp)
+            XCTAssertEqual(date.fileModificationDate, testCase.date, "date of \(testCase.timestamp)")
+            XCTAssertEqual(date.fileModificationTime, testCase.time, "time of \(testCase.timestamp)")
+        }
+    }
+
+    func testEntryWithModificationDateOutsideMSDOSRange() {
+        let archive = self.archive(for: #function, mode: .create)
+        let data = Data("test".utf8)
+        let provider: Provider = { position, size -> Data in
+            return data.subdata(in: Data.Index(position)..<Data.Index(position) + size)
+        }
+        // 1975-06-15 14:30:00 and 2100-03-05 12:34:56 (UTC)
+        let testCases: [(path: String, timestamp: TimeInterval, expectedTimestamp: TimeInterval)] = [
+            ("early", 172_074_600, 315_532_800),
+            ("late", 4_107_933_296, 4_102_444_798)
+        ]
+        do {
+            for testCase in testCases {
+                try archive.addEntry(with: testCase.path, type: .file, uncompressedSize: Int64(data.count),
+                                     modificationDate: Date(timeIntervalSince1970: testCase.timestamp),
+                                     provider: provider)
+                guard let entry = archive[testCase.path],
+                      let fileDate = entry.fileAttributes[.modificationDate] as? Date else {
+                    XCTFail("Failed to read the modification date of '\(testCase.path)'."); return
+                }
+                XCTAssertEqual(fileDate.timeIntervalSince1970, testCase.expectedTimestamp, accuracy: 0.5)
+            }
+        } catch { XCTFail("Failed to test modification dates outside of the MSDOS range: \(error)") }
     }
 
     func testFileSizeHelperMethods() {

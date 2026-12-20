@@ -24,10 +24,11 @@ extension Date {
         guard let unixTime = gmtime(&time) else {
             return 0
         }
-        var year = unixTime.pointee.tm_year + 1900 // UNIX time structs count in "years since 1900".
+        let year = unixTime.pointee.tm_year + 1900 // UNIX time structs count in "years since 1900".
         // ZIP uses the MSDOS date format which has a valid range of 1980 - 2099.
-        year = year >= 1980 ? year : 1980
-        year = year <= 2099 ? year : 2099
+        // Dates outside of that range are clamped to the first or last day of the range.
+        guard year >= 1980 else { return 1 + (1 * 32) } // 1980-01-01
+        guard year <= 2099 else { return 31 + (12 * 32) + ((2099 - 1980) * 512) } // 2099-12-31
         let month = unixTime.pointee.tm_mon + 1 // UNIX time struct month entries are zero based.
         let day = unixTime.pointee.tm_mday
         return (UInt16)(day + ((month) * 32) +  ((year - 1980) * 512))
@@ -38,6 +39,11 @@ extension Date {
         guard let unixTime = gmtime(&time) else {
             return 0
         }
+        // Dates outside of the MSDOS range of 1980 - 2099 are clamped to its first or last second
+        // (see `fileModificationDate`).
+        let year = unixTime.pointee.tm_year + 1900
+        guard year >= 1980 else { return 0 } // 00:00:00
+        guard year <= 2099 else { return 29 + (59 * 32) + (23 * 2048) } // 23:59:58
         let hour = unixTime.pointee.tm_hour
         let minute = unixTime.pointee.tm_min
         let second = unixTime.pointee.tm_sec
