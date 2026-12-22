@@ -98,6 +98,7 @@ extension ZIPFoundationTests {
             ("testProgressHelpers", testProgressHelpers),
             ("testRemoveCompressedEntry", testRemoveCompressedEntry),
             ("testRemoveDataDescriptorCompressedEntry", testRemoveDataDescriptorCompressedEntry),
+            ("testRemoveEntryBeforeEncryptedEntry", testRemoveEntryBeforeEncryptedEntry),
             ("testRemoveEntryErrorConditions", testRemoveEntryErrorConditions),
             ("testRemoveUncompressedEntry", testRemoveUncompressedEntry),
             ("testTemporaryReplacementDirectoryURL", testTemporaryReplacementDirectoryURL),

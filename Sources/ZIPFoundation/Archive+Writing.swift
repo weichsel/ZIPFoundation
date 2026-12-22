@@ -196,7 +196,10 @@ extension Archive {
         defer { tempDir.map { try? FileManager().removeItem(at: $0) } }
         progress?.totalUnitCount = self.totalUnitCountForRemoving(entry)
         var centralDirectoryData = Data()
-        for currentEntry in self where currentEntry != entry {
+        var numberOfReadEntries: UInt64 = 0
+        for currentEntry in self {
+            numberOfReadEntries += 1
+            guard currentEntry != entry else { continue }
             let cds = currentEntry.centralDirectoryStructure
             let entryStart = cds.effectiveRelativeOffsetOfLocalHeader
             guard entryStart <= Int64.max else { throw ArchiveError.invalidLocalHeaderDataOffset }
@@ -220,6 +223,10 @@ extension Archive {
             let updatedCentralDirectory = try updateOffsetInCentralDirectory(centralDirectoryStructure: cds,
                                                                              updatedOffset: UInt64(updatedOffset))
             centralDirectoryData.append(updatedCentralDirectory.data)
+        }
+        // Iteration stops at entries that can't be read. Replacing the archive would drop them and all that follow.
+        guard numberOfReadEntries == self.totalNumberOfEntriesInCentralDirectory else {
+            throw ArchiveError.unreadableArchive
         }
         let startOfCentralDirectory = Int64(ftello(tempArchive.archiveFile))
         guard startOfCentralDirectory >= 0 else { throw ArchiveError.unwritableArchive }

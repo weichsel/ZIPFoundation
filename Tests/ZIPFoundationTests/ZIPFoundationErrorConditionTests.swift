@@ -115,6 +115,25 @@ extension ZIPFoundationTests {
         XCTAssertNil(invalidECDRCommentLength)
     }
 
+    func testRemoveEntryBeforeEncryptedEntry() throws {
+        let archive = self.archive(for: #function, mode: .create)
+        for path in ["first", "encrypted", "last"] {
+            try archive.addEntry(with: path, type: .file, uncompressedSize: Int64(1), provider: { _, _ in Data([0]) })
+        }
+        // Set the encryption flag in the central directory structure of the second entry.
+        // Iteration stops there because encrypted entries are not supported.
+        let firstStructure = try XCTUnwrap(archive["first"]).centralDirectoryStructure
+        let encryptedStructureStart = Int(archive.offsetToStartOfCentralDirectory) + firstStructure.data.count
+        var archiveData = try Data(contentsOf: archive.url)
+        archiveData[encryptedStructureStart + 8] |= 1
+        try archiveData.write(to: archive.url)
+        let encryptedArchive = try Archive(url: archive.url, accessMode: .update)
+        XCTAssertEqual(encryptedArchive.map { $0.path }, ["first"])
+        XCTAssertSwiftError(try encryptedArchive.remove(XCTUnwrap(encryptedArchive["first"])),
+                            throws: Archive.ArchiveError.unreadableArchive)
+        XCTAssertEqual(try Data(contentsOf: archive.url), archiveData)
+    }
+
     func testInvalidPOSIXError() {
         let invalidPOSIXError = POSIXError(Int32.max, path: "/")
         XCTAssert(invalidPOSIXError.code == .EPERM)
