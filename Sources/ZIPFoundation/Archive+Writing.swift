@@ -177,9 +177,10 @@ extension Archive {
                                                 startOfCentralDirectory: UInt64(startOfCD),
                                                 startOfEndOfCentralDirectory: UInt64(startOfEOCD), operation: .add)
             (self.endOfCentralDirectoryRecord, self.zip64EndOfCentralDirectory) = eocd
-        } catch ArchiveError.cancelledOperation {
+        } catch {
+            // The new entry overwrites the central directory. It has to be restored to keep the existing entries.
             try rollback(UInt64(fileHeaderStart), (existingData, existingSize), bufferSize, eocdRecord, zip64EOCD)
-            throw ArchiveError.cancelledOperation
+            throw error
         }
     }
 
@@ -315,6 +316,8 @@ private extension Archive {
                   _ bufferSize: Int, _ endOfCentralDirRecord: EndOfCentralDirectoryRecord,
                   _ zip64EndOfCentralDirectory: ZIP64EndOfCentralDirectory?) throws {
         fflush(self.archiveFile)
+        // A failed write (e.g. because the disk is full) leaves an error that would stop the writes below.
+        clearerr(self.archiveFile)
         ftruncate(fileno(self.archiveFile), zip_off_t(localFileHeaderStart))
         fseeko(self.archiveFile, zip_off_t(localFileHeaderStart), SEEK_SET)
         _ = try Data.writeLargeChunk(existingCentralDirectory.data, size: existingCentralDirectory.size,

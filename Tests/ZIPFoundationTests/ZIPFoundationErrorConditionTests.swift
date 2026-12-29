@@ -21,6 +21,25 @@ extension ZIPFoundationTests {
         XCTAssertNil(archive["link"])
     }
 
+    func testAddEntryWithFailingProviderKeepsExistingEntries() throws {
+        let archive = self.archive(for: #function, mode: .create)
+        let existingData = Data.makeRandomData(size: 1024)
+        try archive.addEntry(with: "existing", type: .file, uncompressedSize: Int64(1024)) { _, _ in existingData }
+        let originalData = try Data(contentsOf: archive.url)
+        for compressionMethod in [CompressionMethod.none, .deflate] {
+            XCTAssertSwiftError(try archive.addEntry(with: "failing", type: .file, uncompressedSize: Int64(64 * 1024),
+                                                     compressionMethod: compressionMethod) { position, size in
+                guard position == 0 else { throw AdditionalDataError.invalidDataError }
+                return Data.makeRandomData(size: size)
+            }, throws: AdditionalDataError.invalidDataError)
+            XCTAssertEqual(try Data(contentsOf: archive.url), originalData)
+        }
+        // The archive can still be modified after a failure.
+        try archive.addEntry(with: "added", type: .file, uncompressedSize: Int64(1024)) { _, _ in existingData }
+        XCTAssertEqual(archive.map { $0.path }, ["existing", "added"])
+        XCTAssert(archive.checkIntegrity())
+    }
+
     func testArchiveReadErrorConditions() {
         let nonExistantURL = URL(fileURLWithPath: "/nothing")
         XCTAssertPOSIXError(try Archive(url: nonExistantURL, accessMode: .read), throwsErrorWithCode: .ENOENT)

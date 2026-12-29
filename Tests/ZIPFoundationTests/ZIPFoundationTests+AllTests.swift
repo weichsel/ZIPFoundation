@@ -25,6 +25,8 @@ extension ZIPFoundationTests {
 
     static var allTests: [(String, (ZIPFoundationTests) -> () throws -> Void)] {
         return [
+            ("testAddEntryWithFailingProviderKeepsExistingEntries",
+             testAddEntryWithFailingProviderKeepsExistingEntries),
             ("testArchiveAddEntryErrorConditions", testArchiveAddEntryErrorConditions),
             ("testArchiveCreateErrorConditions", testArchiveCreateErrorConditions),
             ("testArchiveInvalidEOCDRecordConditions", testArchiveInvalidEOCDRecordConditions),
