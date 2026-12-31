@@ -49,6 +49,10 @@ struct ExtraFields: Sequence, IteratorProtocol {
         self.remainingData = self.remainingData.dropFirst(fieldSize)
         return ExtraField(headerID: headerID, data: fieldData)
     }
+
+    func first(with headerID: Archive.ExtraFieldHeaderID) -> ExtraField? {
+        return self.first(where: { $0.headerID == headerID.rawValue })
+    }
 }
 
 extension Entry {
@@ -215,8 +219,7 @@ extension Entry.ZIP64ExtendedInformation {
     ///
     /// Only the first ZIP64 extended information field is taken into account.
     static func scanForZIP64Field(in data: Data, fields: [Field]) -> Entry.ZIP64ExtendedInformation? {
-        let zip64FieldID = Archive.ExtraFieldHeaderID.zip64ExtendedInformation.rawValue
-        guard let zip64Field = ExtraFields(data).first(where: { $0.headerID == zip64FieldID }) else { return nil }
+        guard let zip64Field = ExtraFields(data).first(with: .zip64ExtendedInformation) else { return nil }
         return Entry.ZIP64ExtendedInformation(data: zip64Field.data, fields: fields)
     }
 }

@@ -123,6 +123,8 @@ public final class Archive: Sequence {
 
     enum ExtraFieldHeaderID: UInt16 {
         case zip64ExtendedInformation = 0x0001
+        /// The extended timestamp of Info-ZIP
+        case extendedTimestamp = 0x5455
     }
 
     struct EndOfCentralDirectoryRecord: DataSerializable {

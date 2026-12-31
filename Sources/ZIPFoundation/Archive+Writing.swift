@@ -139,13 +139,12 @@ extension Archive {
         let fileHeaderStart = Int64(ftello(self.archiveFile))
         guard fileHeaderStart >= 0 else { throw ArchiveError.unwritableArchive }
 
-        let modDateTime = modificationDate.fileModificationDateTime
         defer { fflush(self.archiveFile) }
         do {
             // Local File Header
             var localFileHeader = try self.writeLocalFileHeader(path: path, compressionMethod: compressionMethod,
                                                                 size: (UInt64(uncompressedSize), 0), checksum: 0,
-                                                                modificationDateTime: modDateTime)
+                                                                modificationDate: modificationDate)
             // File Data
             let (written, checksum) = try self.writeEntry(uncompressedSize: uncompressedSize, type: type,
                                                           compressionMethod: compressionMethod, bufferSize: bufferSize,
@@ -159,7 +158,7 @@ extension Archive {
             fseeko(self.archiveFile, zip_off_t(fileHeaderStart), SEEK_SET)
             localFileHeader = try self.writeLocalFileHeader(path: path, compressionMethod: compressionMethod,
                                                             size: (UInt64(uncompressedSize), UInt64(written)),
-                                                            checksum: checksum, modificationDateTime: modDateTime)
+                                                            checksum: checksum, modificationDate: modificationDate)
             // Central Directory
             fseeko(self.archiveFile, zip_off_t(startOfCD), SEEK_SET)
             _ = try Data.writeLargeChunk(existingData, size: existingSize, bufferSize: bufferSize, to: archiveFile)

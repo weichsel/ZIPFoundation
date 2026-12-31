@@ -254,11 +254,11 @@ extension FileManager {
     class func attributes(from entry: Entry) -> [FileAttributeKey: Any] {
         let centralDirectoryStructure = entry.centralDirectoryStructure
         let entryType = entry.type
-        let fileTime = centralDirectoryStructure.lastModFileTime
-        let fileDate = centralDirectoryStructure.lastModFileDate
+        let dateTime = (centralDirectoryStructure.lastModFileDate, centralDirectoryStructure.lastModFileTime)
         let defaultPermissions = entryType == .directory ? defaultDirectoryPermissions : defaultFilePermissions
         var attributes = [.posixPermissions: defaultPermissions] as [FileAttributeKey: Any]
-        attributes[.modificationDate] = Date(dateTime: (fileDate, fileTime))
+        attributes[.modificationDate] = Date(extendedTimestampIn: centralDirectoryStructure.extraFieldData)
+            ?? Date(dateTime: dateTime)
         let versionMadeBy = centralDirectoryStructure.versionMadeBy
         guard let osType = Entry.OSType(rawValue: UInt(versionMadeBy >> 8)) else { return attributes }
 

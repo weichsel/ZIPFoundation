@@ -213,6 +213,68 @@ extension ZIPFoundationTests {
         } catch { XCTFail("Failed to test last file modification date") }
     }
 
+    func testExtendedTimestampOfAddedEntries() throws {
+        // An odd number of seconds can't be represented by MS-DOS timestamps.
+        let date = Date(timeIntervalSince1970: 1_641_955_027.75)
+        let archive = self.archive(for: #function, mode: .create)
+        let data = Data("ZIP".utf8)
+        for path in ["mimetype", "file"] {
+            try archive.addEntry(with: path, type: .file, uncompressedSize: Int64(data.count),
+                                 modificationDate: date, provider: { _, _ in data })
+        }
+        let entry = try XCTUnwrap(archive["file"])
+        let field = Data([0x55, 0x54, 0x05, 0x00, 0x01, 0xd3, 0x3e, 0xde, 0x61])
+        XCTAssertEqual(entry.localFileHeader.extraFieldData, field)
+        XCTAssertEqual(entry.centralDirectoryStructure.extraFieldData, field)
+        XCTAssertEqual(entry.fileAttributes[.modificationDate] as? Date, Date(timeIntervalSince1970: 1_641_955_027))
+        // EPUB and OpenDocument don't allow extra fields for this entry.
+        let mimetypeEntry = try XCTUnwrap(archive["mimetype"])
+        XCTAssertEqual(mimetypeEntry.localFileHeader.extraFieldLength, 0)
+        XCTAssertEqual(mimetypeEntry.centralDirectoryStructure.extraFieldLength, 0)
+        XCTAssertEqual(mimetypeEntry.fileAttributes[.modificationDate] as? Date,
+                       Date(timeIntervalSince1970: 1_641_955_026))
+        XCTAssert(archive.checkIntegrity())
+        try archive.remove(mimetypeEntry)
+        XCTAssertEqual(archive["file"]?.centralDirectoryStructure.extraFieldData, field)
+        XCTAssert(archive.checkIntegrity())
+    }
+
+    func testExtendedTimestampFields() {
+        func date(_ bytes: [UInt8]) -> Date? { return Date(extendedTimestampIn: Data(bytes)) }
+
+        let expectedDate = Date(timeIntervalSince1970: 1_641_955_027)
+        XCTAssertEqual(date([0x55, 0x54, 0x05, 0x00, 0x03, 0xd3, 0x3e, 0xde, 0x61]), expectedDate)
+        // The field can follow other fields and can contain additional dates.
+        XCTAssertEqual(date([0x75, 0x78, 0x01, 0x00, 0x01,
+                             0x55, 0x54, 0x09, 0x00, 0x03, 0xd3, 0x3e, 0xde, 0x61, 0x00, 0x00, 0x00, 0x00]),
+                       expectedDate)
+        XCTAssertNil(date([]))
+        // Either a date before 1970 or a date after January 19, 2038
+        XCTAssertNil(date([0x55, 0x54, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x80]))
+        // Without a modification date
+        XCTAssertNil(date([0x55, 0x54, 0x05, 0x00, 0x02, 0xd3, 0x3e, 0xde, 0x61]))
+        XCTAssertNil(date([0x55, 0x54, 0x01, 0x00, 0x01]))
+        XCTAssertNil(date([0x55, 0x54, 0x00, 0x00]))
+        // Dates that exceed the range of the field
+        XCTAssertNotNil(Date(timeIntervalSince1970: 2_147_483_647).extendedTimestamp)
+        XCTAssertNil(Date(timeIntervalSince1970: 2_147_483_648).extendedTimestamp)
+        XCTAssertNotNil(Date(timeIntervalSince1970: 0).extendedTimestamp)
+        XCTAssertNil(Date(timeIntervalSince1970: -1).extendedTimestamp)
+    }
+
+    func testUnzipItemWithExtendedTimestamps() throws {
+        // The archive was created with Info-ZIP `zip` 3.0 in the America/Denver time zone.
+        let archive = self.archive(for: #function, mode: .read)
+        let destinationURL = self.createDirectory(for: #function)
+        try FileManager().unzipItem(at: archive.url, to: destinationURL)
+        for path in ["file.txt", "directory", "symlink"] {
+            let itemURL = destinationURL.appendingPathComponent(path)
+            let attributes = try FileManager().attributesOfItem(atPath: itemURL.path)
+            let modificationDate = try XCTUnwrap(attributes[.modificationDate] as? Date)
+            XCTAssertEqual(modificationDate.timeIntervalSince1970, 1_641_955_027, accuracy: 0.001, path)
+        }
+    }
+
     func testPOSIXPermissions() {
         let permissions = NSNumber(value: Int16(0o753))
         let assetURL = self.resourceURL(for: #function, pathExtension: "png")

@@ -61,6 +61,43 @@ extension Date {
         self = Date(timeIntervalSince1970: TimeInterval(time))
     }
 
+    /// The receiver as Info-ZIP extended timestamp extra field.
+    ///
+    /// In contrast to the MS-DOS date and time, the field is independent of the time zone.
+    /// It is `nil` for dates before 1970 and after January 19, 2038, because tools don't agree on how to read them.
+    var extendedTimestamp: Data? {
+        guard var time = Int32(exactly: self.timeIntervalSince1970.rounded(.down)), time >= 0 else { return nil }
+
+        var headerID = Archive.ExtraFieldHeaderID.extendedTimestamp.rawValue
+        var dataSize = UInt16(MemoryLayout<UInt8>.size + MemoryLayout<Int32>.size)
+        var data = Data()
+        withUnsafePointer(to: &headerID, { data.append(UnsafeBufferPointer(start: $0, count: 1))})
+        withUnsafePointer(to: &dataSize, { data.append(UnsafeBufferPointer(start: $0, count: 1))})
+        data.append(Constants.modificationTimeFlag)
+        withUnsafePointer(to: &time, { data.append(UnsafeBufferPointer(start: $0, count: 1))})
+        return data
+    }
+
+    /// Creates the modification date that is stored in an Info-ZIP extended timestamp.
+    ///
+    /// Returns `nil` if `extraFieldData` doesn't contain an extended timestamp with a modification date.
+    init?(extendedTimestampIn extraFieldData: Data) {
+        guard let field = ExtraFields(extraFieldData).first(with: .extendedTimestamp) else { return nil }
+        // The flags precede the modification time. They can be followed by the last access and creation time.
+        let timeOffset = ExtraField.headerSize + MemoryLayout<UInt8>.size
+        guard field.data.count >= timeOffset + MemoryLayout<Int32>.size else { return nil }
+
+        let flags: UInt8 = field.data.scanValue(start: ExtraField.headerSize)
+        guard flags & Constants.modificationTimeFlag != 0 else { return nil }
+
+        let time: Int32 = field.data.scanValue(start: timeOffset)
+        // Some tools store dates after January 19, 2038 as unsigned value. They can't be told apart from
+        // dates before 1970.
+        guard time >= 0 else { return nil }
+
+        self = Date(timeIntervalSince1970: TimeInterval(time))
+    }
+
     #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || os(Linux) || os(Android)
     init(timespec: timespec) {
         let seconds = 1.0e-9 * Double(timespec.tv_nsec)
@@ -74,6 +111,7 @@ extension Date {
 private extension Date {
 
     enum Constants {
+        static let modificationTimeFlag = UInt8(1)
 #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS) || os(watchOS)
         static let absoluteTimeIntervalSince1970 = kCFAbsoluteTimeIntervalSince1970
 #else

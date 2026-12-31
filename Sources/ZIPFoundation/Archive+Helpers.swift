@@ -84,21 +84,19 @@ extension Archive {
 
     func writeLocalFileHeader(path: String, compressionMethod: CompressionMethod,
                               size: (uncompressed: UInt64, compressed: UInt64), checksum: CRC32,
-                              modificationDateTime: (UInt16, UInt16)) throws -> LocalFileHeader {
+                              modificationDate: Date) throws -> LocalFileHeader {
         // We always set Bit 11 in generalPurposeBitFlag, which indicates an UTF-8 encoded path.
         let fileNameData = Data(path.utf8)
         var uncompressedSizeOfLFH = UInt32(0)
         var compressedSizeOfLFH = UInt32(0)
-        var extraFieldLength = UInt16(0)
         var zip64ExtendedInformation: Entry.ZIP64ExtendedInformation?
         var versionNeededToExtract = Version.v20.rawValue
         // ZIP64 Extended Information in the Local header MUST include BOTH original and compressed file size fields.
         if size.uncompressed >= maxUncompressedSize || size.compressed >= maxCompressedSize {
             uncompressedSizeOfLFH = .max
             compressedSizeOfLFH = .max
-            extraFieldLength = UInt16(20) // 2 + 2 + 8 + 8
             versionNeededToExtract = Version.v45.rawValue
-            zip64ExtendedInformation = Entry.ZIP64ExtendedInformation(dataSize: extraFieldLength - 4,
+            zip64ExtendedInformation = Entry.ZIP64ExtendedInformation(dataSize: 16, // 8 + 8
                                                                       uncompressedSize: size.uncompressed,
                                                                       compressedSize: size.compressed,
                                                                       relativeOffsetOfLocalHeader: 0,
@@ -107,7 +105,13 @@ extension Archive {
             uncompressedSizeOfLFH = UInt32(size.uncompressed)
             compressedSizeOfLFH = UInt32(size.compressed)
         }
+        var extraFieldData = zip64ExtendedInformation?.data ?? Data()
+        // EPUB and OpenDocument don't allow extra fields in the local file header of their `mimetype` entry.
+        if path != "mimetype", let extendedTimestamp = modificationDate.extendedTimestamp {
+            extraFieldData.append(extendedTimestamp)
+        }
 
+        let modificationDateTime = modificationDate.fileModificationDateTime
         let localFileHeader = LocalFileHeader(versionNeededToExtract: versionNeededToExtract,
                                               generalPurposeBitFlag: UInt16(2048),
                                               compressionMethod: compressionMethod.rawValue,
@@ -116,8 +120,8 @@ extension Archive {
                                               compressedSize: compressedSizeOfLFH,
                                               uncompressedSize: uncompressedSizeOfLFH,
                                               fileNameLength: UInt16(fileNameData.count),
-                                              extraFieldLength: extraFieldLength, fileNameData: fileNameData,
-                                              extraFieldData: zip64ExtendedInformation?.data ?? Data())
+                                              extraFieldLength: UInt16(extraFieldData.count),
+                                              fileNameData: fileNameData, extraFieldData: extraFieldData)
         _ = try Data.write(chunk: localFileHeader.data, to: self.archiveFile)
         return localFileHeader
     }
@@ -152,13 +156,15 @@ extension Archive {
                                                                       compressedSize: extraCompressedSize ?? 0,
                                                                       relativeOffsetOfLocalHeader: extraOffset ?? 0,
                                                                       diskNumberStart: 0)
-            extraFieldLength += UInt16(ExtraField.headerSize)
+        }
+        var extraFieldData = zip64ExtendedInformation?.data ?? Data()
+        if let extendedTimestamp = ExtraFields(localFileHeader.extraFieldData).first(with: .extendedTimestamp) {
+            extraFieldData.append(extendedTimestamp.data)
         }
         let centralDirectory = CentralDirectoryStructure(localFileHeader: localFileHeader,
                                                          fileAttributes: externalFileAttributes,
                                                          relativeOffset: relativeOffsetOfCD,
-                                                         extraField: (extraFieldLength,
-                                                                      zip64ExtendedInformation?.data ?? Data()))
+                                                         extraField: (UInt16(extraFieldData.count), extraFieldData))
         _ = try Data.write(chunk: centralDirectory.data, to: self.archiveFile)
         return centralDirectory
     }
