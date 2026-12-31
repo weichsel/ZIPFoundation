@@ -78,7 +78,8 @@ extension ZIPFoundationTests {
         XCTAssertEqual(entry.localFileHeader.extraFieldData.scanValue(start: 12), dataSize)
         do {
             let lfhExtraFieldOffset = 30 + entryNameLength
-            let lfhSize = lfhExtraFieldOffset + 20
+            // ZIP64 extended information, followed by an extended timestamp
+            let lfhSize = lfhExtraFieldOffset + 20 + 9
             let lfhData = try readData(lfhSize)
             XCTAssertEqual(lfhData.scanValue(start: 4), Archive.Version.v45.rawValue)
             XCTAssertEqual(lfhData.scanValue(start: 18), UInt32.max)
@@ -102,7 +103,7 @@ extension ZIPFoundationTests {
         XCTAssertEqual(entry.centralDirectoryStructure.extraFieldData.scanValue(start: 12), dataSize)
         do {
             let relativeCDExtraFieldOffset = 46 + entryNameLength
-            let cdSize = relativeCDExtraFieldOffset + 20
+            let cdSize = relativeCDExtraFieldOffset + 20 + 9
             let cdData = try readData(cdSize)
             XCTAssertEqual(cdData.scanValue(start: 6), Archive.Version.v45.rawValue)
             XCTAssertEqual(cdData.scanValue(start: 20), UInt32.max)
@@ -225,7 +226,7 @@ extension ZIPFoundationTests {
 
     /// Target fields: Size of Central Directory
     func testCreateZIP64ArchiveWithLargeSizeOfCD() {
-        let factor = 10
+        let factor = 11
         self.mockIntMaxValues(int32Factor: factor)
         defer { self.resetIntMaxValues() }
         let archive = self.archive(for: #function, mode: .create)
@@ -352,11 +353,12 @@ extension ZIPFoundationTests {
         try archive.addFileEntry(with: "first", size: size, data: data)
         try archive.addFileEntry(with: "second", size: size, data: data)
         // The second entry needs ZIP64 extended information for its sizes and its offset.
+        // Both entries also have an extended timestamp with a length of 9 bytes.
         let extraFieldLength = archive["second"]?.centralDirectoryStructure.extraFieldLength
-        XCTAssertEqual(extraFieldLength, 28)
+        XCTAssertEqual(extraFieldLength, 28 + 9)
         try archive.remove(XCTUnwrap(archive["first"]))
         // The offset no longer needs ZIP64 extended information. The central directory structure gets smaller.
-        XCTAssertEqual(archive["second"]?.centralDirectoryStructure.extraFieldLength, 20)
+        XCTAssertEqual(archive["second"]?.centralDirectoryStructure.extraFieldLength, 20 + 9)
         let sizeOfCentralDirectory = archive.reduce(0, { $0 + $1.centralDirectoryStructure.data.count })
         XCTAssertEqual(archive.sizeOfCentralDirectory, UInt64(sizeOfCentralDirectory))
         // Adding an entry relies on the size of the central directory.
